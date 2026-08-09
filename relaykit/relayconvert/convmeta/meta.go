@@ -60,6 +60,7 @@ type ClaudeConvertInfo struct {
 
 	ToolCallBaseIndex      int
 	ToolCallMaxIndexOffset int
+	ToolCallIndexOffsets   map[int]int
 }
 
 const (

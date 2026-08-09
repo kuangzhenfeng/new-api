@@ -125,6 +125,7 @@ func StreamResponseOpenAI2Claude(openAIResponse *dto.ChatCompletionsStreamRespon
 			state.Index = state.ToolCallBaseIndex + state.ToolCallMaxIndexOffset + 1
 			state.ToolCallBaseIndex = 0
 			state.ToolCallMaxIndexOffset = 0
+			state.ToolCallIndexOffsets = nil
 		default:
 			state.Index++
 		}
@@ -153,6 +154,7 @@ func StreamResponseOpenAI2Claude(openAIResponse *dto.ChatCompletionsStreamRespon
 			state.LastMessagesType = convmeta.LastMessageTypeTools
 			state.ToolCallBaseIndex = 0
 			state.ToolCallMaxIndexOffset = 0
+			state.ToolCallIndexOffsets = make(map[int]int)
 			var toolCall dto.ToolCallResponse
 			if len(openAIResponse.Choices) > 0 && len(openAIResponse.Choices[0].Delta.ToolCalls) > 0 {
 				toolCall = openAIResponse.Choices[0].Delta.ToolCalls[0]
@@ -164,6 +166,11 @@ func StreamResponseOpenAI2Claude(openAIResponse *dto.ChatCompletionsStreamRespon
 					toolCall = dto.ToolCallResponse{}
 				}
 			}
+			sourceIndex := 0
+			if toolCall.Index != nil {
+				sourceIndex = *toolCall.Index
+			}
+			state.ToolCallIndexOffsets[sourceIndex] = 0
 			resp := &dto.ClaudeResponse{
 				Type: "content_block_start",
 				ContentBlock: &dto.ClaudeMediaMessage{
@@ -318,17 +325,24 @@ func StreamResponseOpenAI2Claude(openAIResponse *dto.ChatCompletionsStreamRespon
 				stopOpenBlocksAndAdvance()
 				state.ToolCallBaseIndex = state.Index
 				state.ToolCallMaxIndexOffset = 0
+				state.ToolCallIndexOffsets = make(map[int]int)
 			}
 			state.LastMessagesType = convmeta.LastMessageTypeTools
 			base := state.ToolCallBaseIndex
 			maxOffset := state.ToolCallMaxIndexOffset
+			if state.ToolCallIndexOffsets == nil {
+				state.ToolCallIndexOffsets = make(map[int]int)
+			}
 
 			for i, toolCall := range toolCalls {
-				offset := 0
+				sourceIndex := i
 				if toolCall.Index != nil {
-					offset = *toolCall.Index
-				} else {
-					offset = i
+					sourceIndex = *toolCall.Index
+				}
+				offset, ok := state.ToolCallIndexOffsets[sourceIndex]
+				if !ok {
+					offset = len(state.ToolCallIndexOffsets)
+					state.ToolCallIndexOffsets[sourceIndex] = offset
 				}
 				if offset > maxOffset {
 					maxOffset = offset

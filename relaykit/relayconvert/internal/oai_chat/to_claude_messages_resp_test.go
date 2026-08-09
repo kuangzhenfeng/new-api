@@ -204,6 +204,45 @@ func TestStreamResponseOpenAI2ClaudeClosesTextThinkingAndToolBlocks(t *testing.T
 	assert.Equal(t, "message_stop", finishResponses[2].Type)
 }
 
+func TestStreamResponseOpenAI2ClaudeNormalizesNonZeroToolCallIndex(t *testing.T) {
+	info := &convmeta.Values{SendResponseCount: 1}
+	StreamResponseOpenAI2Claude(&dto.ChatCompletionsStreamResponse{
+		Choices: []dto.ChatCompletionsStreamResponseChoice{
+			{
+				Delta: dto.ChatCompletionsStreamResponseChoiceDelta{
+					ReasoningContent: ptr("thinking"),
+				},
+			},
+		},
+	}, info)
+
+	info.SendResponseCount = 2
+	responses := StreamResponseOpenAI2Claude(&dto.ChatCompletionsStreamResponse{
+		Choices: []dto.ChatCompletionsStreamResponseChoice{
+			{
+				Delta: dto.ChatCompletionsStreamResponseChoiceDelta{
+					ToolCalls: []dto.ToolCallResponse{
+						{
+							Index: ptr(1),
+							ID:    "tooluse_1",
+							Type:  "function",
+							Function: dto.FunctionResponse{
+								Name: "echo",
+							},
+						},
+					},
+				},
+			},
+		},
+	}, info)
+
+	require.Len(t, responses, 2)
+	assert.Equal(t, "content_block_stop", responses[0].Type)
+	assert.Equal(t, 0, responses[0].GetIndex())
+	assert.Equal(t, "content_block_start", responses[1].Type)
+	assert.Equal(t, 1, responses[1].GetIndex())
+}
+
 func TestNormalizeCacheCreationSplit(t *testing.T) {
 	cache5m, cache1h := NormalizeCacheCreationSplit(10, 3, 2)
 	assert.Equal(t, 8, cache5m)
